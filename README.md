@@ -76,6 +76,8 @@ cd galaxy-book3-ultra-ipu6-camera/packages
 
 mkdir -p ~/.config/environment.d
 cp ../config/61-ipu6-ov02c10.conf ~/.config/environment.d/
+# Chromium only lists PipeWire cameras with this feature on (else "no camera found")
+cp ../config/chromium-flags.conf ~/.config/
 reboot
 ```
 
