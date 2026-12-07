@@ -1,0 +1,59 @@
+--- a/libcamera-source.cpp
++++ b/libcamera-source.cpp
+@@ -162,6 +162,7 @@
+ 	ControlList ctrls;
+ 	ControlList initial_controls;
+ 	bool active = false;
++	bool resume = false;   /* local fix: running when a renegotiation stopped it */
+ 	bool acquired = false;
+ 
+ 	impl(spa_log *log, spa_loop *data_loop, spa_system *system,
+@@ -1587,12 +1588,14 @@
+ 		if (port->n_buffers == 0)
+ 			return -EIO;
+ 
++		impl->resume = false;
+ 		if ((res = spa_libcamera_stream_on(impl)) < 0)
+ 			return res;
+ 		break;
+ 	}
+ 	case SPA_NODE_COMMAND_Pause:
+ 	case SPA_NODE_COMMAND_Suspend:
++		impl->resume = false;
+ 		if ((res = spa_libcamera_stream_off(impl)) < 0)
+ 			return res;
+ 		break;
+@@ -1830,6 +1833,8 @@
+ 	const bool try_only = SPA_FLAG_IS_SET(flags, SPA_NODE_PARAM_FLAG_TEST_ONLY);
+ 
+ 	if (!try_only) {
++		if (impl->active && format != nullptr)
++			impl->resume = true;
+ 		spa_libcamera_stream_off(impl);
+ 		spa_libcamera_clear_buffers(port);
+ 		freeBuffers(impl, port);
+@@ -1944,6 +1949,8 @@
+ 	port = GET_PORT(impl, direction, port_id);
+ 
+ 	if (port->n_buffers) {
++		if (impl->active && n_buffers > 0 && buffers != nullptr)
++			impl->resume = true;
+ 		spa_libcamera_stream_off(impl);
+ 		if ((res = spa_libcamera_clear_buffers(port)) < 0)
+ 			return res;
+@@ -1960,6 +1967,15 @@
+ 	} else {
+ 		res = spa_libcamera_use_buffers(impl, port, buffers, n_buffers);
+ 	}
++	/* local fix: a node that never left "running" gets no new Start command,
++	 * so start the camera again here, or the stream stays up with no frames */
++	if (res >= 0 && n_buffers > 0 && impl->resume) {
++		int on;
++		impl->resume = false;
++		spa_log_info(impl->log, "restarting the stream after renegotiation");
++		if ((on = spa_libcamera_stream_on(impl)) < 0)
++			return on;
++	}
+ 	return res;
+ }
+ 
